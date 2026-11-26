@@ -6,6 +6,7 @@ import MagazinePreview from './components/MagazinePreview';
 import AiWriteModal from './components/AiWriteModal';
 import BrandKnowledgeModal from './components/BrandKnowledgeModal';
 import PipelineBanner from './components/PipelineBanner';
+import UsageGuide from './components/UsageGuide';
 import styles from './admin.module.css';
 
 // 원본 → 검수대기 → 라이브 순서로 넘어가는 흐름. 제외됨·전체는 흐름 밖 보조 탭
@@ -288,6 +289,7 @@ export default function AdminPage() {
         </div>
       </header>
 
+      <UsageGuide />
       <PipelineBanner status={pipelineStatus} />
 
       {message && (
@@ -418,7 +420,7 @@ export default function AdminPage() {
                 <div className={styles.infoBox}>
                   {p.backlog
                     ? '필터 도입 전에 쌓인 원본이라 아직 분류 전입니다. 라이브 서버가 수집할 때마다 30건씩 Claude로 분류하고(재편집은 하지 않음), 제외 대상은 제외됨으로 옮깁니다.'
-                    : 'Claude가 꺼진 상태(로컬)에서 수집돼 아직 판별 전입니다. 라이브 서버의 다음 자동 수집 때 필터링·재편집이 진행됩니다.'}
+                    : 'AI가 꺼진 상태에서 수집돼 아직 판별 전입니다. AI가 켜진 뒤 다음 자동 수집 때 필터링·재편집이 진행됩니다.'}
                 </div>
               )}
               {selected.status === 'draft' && p.classifiedAt && !p.exclude && p.translatable && !p.convertedAt && (

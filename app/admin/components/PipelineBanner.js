@@ -49,7 +49,7 @@ export default function PipelineBanner({ status }) {
             <span>
               국내 판매 상품 {status.krCatalog.count}개 ({status.krCatalog.source === 'cafe24' ? 'Cafe24 실시간' : status.krCatalog.source === 'sitemap' ? 'sitemap 대체' : '조회 실패'})
             </span>
-            {!status.claudeEnabled && <span className={styles.bannerWarn}>로컬 모드: Claude 꺼짐 — 수집만 되고 분류·재편집은 라이브 서버에서 진행</span>}
+            {!status.claudeEnabled && <span className={styles.bannerWarn}>AI 꺼짐 — 새 글은 가져오기만 하고, 필터·재편집은 AI가 켜지면(서버에 Anthropic 키 설정) 이어서 진행</span>}
           </div>
         </div>
       )}
