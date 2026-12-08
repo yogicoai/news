@@ -143,6 +143,61 @@
   padding: 6px 10px;
   font-size: 12px;
 }
+
+/* ── 편집 모드: 이미지 넣을 자리 고르기 ── */
+.placeBar {
+  position: sticky;
+  top: 0;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 12px;
+  color: #1e3a47;
+  background: #fff7e6;
+  border-bottom: 1px solid #f5c26b;
+  padding: 8px 12px;
+}
+.placeBar button {
+  padding: 5px 10px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.placeOutline {
+  position: absolute;
+  z-index: 4;
+  pointer-events: none;
+  border: 2px dashed rgba(63, 166, 211, 0.8);
+  border-radius: 6px;
+}
+.placeLine {
+  position: absolute;
+  z-index: 4;
+  pointer-events: none;
+  height: 3px;
+  background: #3fa6d3;
+  border-radius: 2px;
+}
+.placeLine span {
+  position: absolute;
+  left: 0;
+  top: 5px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #fff;
+  background: #3fa6d3;
+  border-radius: 4px;
+  padding: 2px 8px;
+  white-space: nowrap;
+}
+.placeLineBefore span {
+  top: auto;
+  bottom: 5px;
+}
+.imageAddBtn {
+  margin-right: 8px;
+}
 .decisionHint {
   font-size: 12px;
   color: var(--muted);

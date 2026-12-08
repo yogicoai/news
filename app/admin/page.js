@@ -1,8 +1,8 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, API_BASE } from './api';
-import MagazinePreview from './components/MagazinePreview';
+import MagazinePreview, { imageTag } from './components/MagazinePreview';
 import AiWriteModal from './components/AiWriteModal';
 import BrandKnowledgeModal from './components/BrandKnowledgeModal';
 import PipelineBanner from './components/PipelineBanner';
@@ -53,7 +53,7 @@ function cardHint(item) {
   const p = item.pipeline || {};
   if (item.status === 'excluded') return `🚫 ${EXCLUDE_LABEL[p.excludeCategory] || '제외'} · ${p.excludeReason || ''}`;
   if (p.error) return '⚠️ 자동 재편집 실패 · 수동 확인';
-  if (p.skipped) return '⏳ Claude 분류 대기 (라이브 서버에서 처리)';
+  if (p.skipped && item.status === 'draft') return '⏳ Claude 분류 대기 (라이브 서버에서 처리)';
   if (item.status === 'pending' && p.reviewNotes?.length) return `📝 검수 포인트 ${p.reviewNotes.length}개`;
   if (item.status === 'draft' && p.classifiedAt && !p.exclude && p.translatable) return '✅ 제외 기준 통과 · AI 편집 가능';
   if (item.status === 'draft' && p.classifiedAt && !p.translatable) return `✋ ${p.translatableReason || '본문 부족 · 수동 확인'}`;
@@ -77,6 +77,11 @@ export default function AdminPage() {
   const [dragId, setDragId] = useState(null);
   const [showArchived, setShowArchived] = useState(false);
   const [pipelineStatus, setPipelineStatus] = useState(null);
+  // 업로드는 끝났고 편집 화면에서 넣을 자리를 고르는 중인 이미지 URL들
+  const [placingImages, setPlacingImages] = useState(null);
+  const imageInputRef = useRef(null);
+  const sourceRef = useRef(null);
+  const sourceCaretRef = useRef(null);
 
   const selected = items.find((it) => it._id === selectedId) || null;
   const dirty = Boolean(selected) && (editTitle !== (selected.title || '') || editContent !== (selected.content || ''));
@@ -116,6 +121,18 @@ export default function AdminPage() {
     loadList(tab);
     setSelectedId(null);
   }, [tab, loadList]);
+
+  // 다른 글로 가면 자리 고르기는 취소, 소스 커서 위치도 잊는다 (보기 방식 전환은 changeView에서)
+  useEffect(() => {
+    setPlacingImages(null);
+    sourceCaretRef.current = null;
+  }, [selectedId]);
+
+  function changeView(key) {
+    setViewMode(key);
+    setPlacingImages(null);
+    sourceCaretRef.current = null;
+  }
 
   function fillEditor(item) {
     setEditTitle(item?.title || '');
@@ -258,6 +275,54 @@ export default function AdminPage() {
       const item = list.find((it) => it._id === selected._id);
       if (item && !dirty) fillEditor(item);
     }, '썸네일이 업로드되었습니다.');
+  }
+
+  // 본문 이미지: 서버가 가로 800px webp로 줄여 Cafe24 FTP에 올리고 주소를 돌려준다
+  async function uploadImages(fileList) {
+    const files = [...(fileList || [])].filter((f) => f.type.startsWith('image/'));
+    if (!files.length) return [];
+    const tooBig = files.find((f) => f.size > 10 * 1024 * 1024);
+    if (tooBig) {
+      notify('error', `${tooBig.name} — 10MB 이하 이미지만 올릴 수 있어요.`);
+      return [];
+    }
+    setBusy(true);
+    try {
+      const urls = [];
+      for (const f of files) urls.push((await api.uploadImage(f)).url);
+      return urls;
+    } catch (err) {
+      notify('error', `이미지 업로드 실패: ${err.message}`);
+      return [];
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleAddImages(e) {
+    const files = e.target.files;
+    const mode = viewMode;
+    const caret = sourceCaretRef.current;
+    const urls = await uploadImages(files);
+    e.target.value = '';
+    if (!urls.length) return;
+
+    if (mode === 'source') {
+      const tags = urls.map((u) => imageTag(u, editTitle)).join('\n');
+      setEditContent((c) => {
+        const at = caret ?? c.length;
+        return `${c.slice(0, at)}\n${tags}\n${c.slice(at)}`;
+      });
+      notify('success', caret == null ? '이미지를 본문 맨 끝에 넣었습니다. 자리를 옮긴 뒤 저장하세요.' : '커서 위치에 이미지를 넣었습니다. 저장해야 반영됩니다.');
+      return;
+    }
+    setViewMode('edit');
+    setPlacingImages(urls);
+  }
+
+  function handlePlaceDone(placed) {
+    setPlacingImages(null);
+    if (placed) notify('success', '이미지를 넣었습니다. 저장을 눌러야 반영됩니다.');
   }
 
   async function handleDrop(targetId) {
@@ -463,12 +528,21 @@ export default function AdminPage() {
               <div className={styles.contentToolbar}>
                 <label className={styles.label}>본문 {dirty && <span className={styles.dirtyMark}>· 수정됨</span>}</label>
                 <div className={styles.viewToggle}>
+                  <button
+                    className={`${styles.secondaryBtn} ${styles.imageAddBtn}`}
+                    onClick={() => imageInputRef.current?.click()}
+                    disabled={busy || Boolean(placingImages)}
+                    title={viewMode === 'source' ? 'HTML 소스의 커서 위치에 넣습니다' : '사진을 고른 뒤 본문에서 넣을 문단을 클릭합니다'}
+                  >
+                    🖼 이미지 추가
+                  </button>
+                  <input ref={imageInputRef} type="file" accept="image/*" multiple hidden onChange={handleAddImages} />
                   {[
                     ['preview', '미리보기'],
                     ['edit', '✏️ 편집하기'],
                     ['source', 'HTML 소스'],
                   ].map(([key, label]) => (
-                    <button key={key} className={viewMode === key ? styles.toggleActive : styles.toggle} onClick={() => setViewMode(key)}>
+                    <button key={key} className={viewMode === key ? styles.toggleActive : styles.toggle} onClick={() => changeView(key)}>
                       {label}
                     </button>
                   ))}
@@ -484,13 +558,38 @@ export default function AdminPage() {
               {viewMode === 'edit' && (
                 <>
                   <p className={styles.editHintEdit}>
-                    ✏️ 제목·본문 글자를 <b>더블클릭</b>해서 고치세요 (Enter·바깥 클릭 완료, Esc 취소). 링크를 <b>클릭</b>하면 주소를 확인·수정할 수 있어요. 다 고친 뒤 <b>저장</b>을 눌러야 반영됩니다.
+                    ✏️ 제목·본문 글자를 <b>더블클릭</b>해서 고치세요 (Enter·바깥 클릭 완료, Esc 취소). 링크를 <b>클릭</b>하면 주소를 확인·수정할 수 있어요.
+                    <br />
+                    🖼 이미지를 <b>클릭</b>하면 교체·삭제·설명 수정, 위의 <b>이미지 추가</b>로 새 사진을 넣을 수 있어요. 다 고친 뒤 <b>저장</b>을 눌러야 반영됩니다.
                   </p>
-                  <MagazinePreview title={editTitle} html={editContent} mode="edit" onChange={setEditContent} onTitleChange={setEditTitle} />
+                  <MagazinePreview
+                    title={editTitle}
+                    html={editContent}
+                    mode="edit"
+                    onChange={setEditContent}
+                    onTitleChange={setEditTitle}
+                    onUploadImages={uploadImages}
+                    placingImages={placingImages}
+                    onPlaceDone={handlePlaceDone}
+                    imageAlt={editTitle}
+                  />
                 </>
               )}
               {viewMode === 'source' && (
-                <textarea className={styles.contentTextarea} value={editContent} onChange={(e) => setEditContent(e.target.value)} spellCheck={false} />
+                <textarea
+                  ref={sourceRef}
+                  className={styles.contentTextarea}
+                  value={editContent}
+                  onChange={(e) => setEditContent(e.target.value)}
+                  onSelect={(e) => {
+                    sourceCaretRef.current = e.target.selectionEnd;
+                  }}
+                  // '이미지 추가'를 누르면 포커스가 빠지므로 그때 커서 위치를 확정해 둔다
+                  onBlur={(e) => {
+                    sourceCaretRef.current = e.target.selectionEnd;
+                  }}
+                  spellCheck={false}
+                />
               )}
 
               <div className={styles.thumbRow}>
